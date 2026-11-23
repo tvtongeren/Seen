@@ -1,8 +1,9 @@
 import { useState, useRef } from 'react'
-import { Shield, Trash2, Bell, MapPin, Download, Upload, Loader2 } from 'lucide-react'
+import { Shield, Trash2, Bell, MapPin, Download, Upload, Loader2, FileText } from 'lucide-react'
 import type { AppSettings, SwarmCheckin } from '@/types'
 import { saveSettings, clearLocations } from '@/services/db'
 import { downloadBackup, restoreBackup } from '@/services/backup'
+import { importShortcutsLog } from '@/services/shortcutsImport'
 import SwarmSection from './SwarmSection'
 
 interface SwarmProps {
@@ -63,6 +64,10 @@ export default function SettingsPage({
   const [backupNotice, setBackupNotice] = useState<string | null>(null)
   const [backupError, setBackupError] = useState<string | null>(null)
   const restoreInputRef = useRef<HTMLInputElement>(null)
+  const [importingLog, setImportingLog] = useState(false)
+  const [logNotice, setLogNotice] = useState<string | null>(null)
+  const [logError, setLogError] = useState<string | null>(null)
+  const logInputRef = useRef<HTMLInputElement>(null)
 
   async function update(patch: Partial<AppSettings>) {
     const next = { ...settings, ...patch }
@@ -109,6 +114,24 @@ export default function SettingsPage({
     }
   }
 
+  async function handleImportLog(file: File) {
+    setImportingLog(true); setLogError(null); setLogNotice(null)
+    try {
+      const r = await importShortcutsLog(file)
+      setLogNotice(
+        r.pointsAdded === 0
+          ? `Already up to date — all ${r.linesRead.toLocaleString()} lines were imported before.`
+          : `Added ${r.pointsAdded.toLocaleString()} points (${r.spotsAdded.toLocaleString()} new places).` +
+            (r.skippedLines ? ` Skipped ${r.skippedLines} unreadable line${r.skippedLines === 1 ? '' : 's'}.` : '')
+      )
+      onDataRestored()
+    } catch (err) {
+      setLogError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setImportingLog(false)
+    }
+  }
+
   return (
     <div className="flex flex-col h-full bg-slate-900 text-white overflow-y-auto">
       <div className="px-5 pt-5">
@@ -123,6 +146,53 @@ export default function SettingsPage({
               <option value={10}>10 s</option><option value={30}>30 s</option><option value={60}>1 min</option><option value={300}>5 min</option>
             </select>
           </Row>
+        </div>
+      </div>
+
+      <div className="px-5 mt-5">
+        <div className="text-xs text-slate-500 uppercase tracking-wider mb-2 px-1">Background logging</div>
+        <div className="bg-slate-800 rounded-2xl overflow-hidden">
+          <div className="px-4 pt-4">
+            <p className="text-xs text-slate-400 leading-relaxed">
+              iOS stops giving Seen your location once it's closed. An iOS Shortcuts automation can
+              log it for you every 15 minutes, silently, to a file in iCloud Drive — then import that
+              file here whenever you like. Importing the same file again only adds what's new.
+            </p>
+            <ol className="text-xs text-slate-500 leading-relaxed mt-2 list-decimal pl-4 space-y-1">
+              <li>Shortcut "Log for Seen": Get Current Location → Text
+                <span className="text-slate-400"> [ISO date];[Latitude];[Longitude]</span> → Append to Text File
+                <span className="text-slate-400"> Shortcuts/seen-log.txt</span> (Make New Line on).</li>
+              <li>Run it once by hand and allow location access.</li>
+              <li>Automation → Time of Day, Daily, Run Immediately → Run Shortcut "Log for Seen". One per 15-minute slot.</li>
+            </ol>
+          </div>
+          <div className="px-4 py-4 space-y-2">
+            <input
+              ref={logInputRef} type="file" accept=".txt,.csv,text/plain" className="hidden"
+              onChange={e => {
+                const file = e.target.files?.[0]
+                if (file) handleImportLog(file)
+                e.target.value = ''
+              }}
+            />
+            <button
+              onClick={() => logInputRef.current?.click()} disabled={importingLog}
+              className="w-full flex items-center justify-center gap-2 bg-slate-700 border border-slate-600 text-white py-3 rounded-xl text-sm font-medium hover:bg-slate-600 disabled:opacity-60 transition-colors"
+            >
+              {importingLog ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
+              {importingLog ? 'Importing…' : 'Import Shortcuts log'}
+            </button>
+            {logNotice && (
+              <div className="bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-xs rounded-xl px-3 py-2.5 leading-relaxed">
+                {logNotice}
+              </div>
+            )}
+            {logError && (
+              <div className="bg-red-950/60 border border-red-800 text-red-300 text-xs rounded-xl px-3 py-2.5 leading-relaxed">
+                {logError}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

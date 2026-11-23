@@ -48,6 +48,11 @@ export async function getAllLocations(): Promise<LocationPoint[]> {
   return (await getDB()).getAllFromIndex('locations', 'byTimestamp')
 }
 
+/** Ids of every stored point — lets imports skip points they've already added. */
+export async function getLocationIds(): Promise<Set<string>> {
+  return new Set(await (await getDB()).getAllKeys('locations'))
+}
+
 export async function getLocationCount(): Promise<number> {
   return (await getDB()).count('locations')
 }

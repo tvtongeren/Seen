@@ -9,7 +9,7 @@
  * log of every ping.
  */
 import { haversineMetres } from './locationService'
-import { getSpots, saveSpot, getLocations } from './db'
+import { getSpots, saveSpot, saveSpots, getLocations } from './db'
 import type { Coordinates, LocationPoint, Spot } from '@/types'
 
 export const SPOT_RADIUS_METRES = 10
@@ -77,6 +77,40 @@ export async function recordSpotVisit(point: LocationPoint): Promise<Spot> {
   }
   await saveSpot(spot)
   return spot
+}
+
+/**
+ * Batch version of recordSpotVisit, for imports: loads spots once and saves
+ * only the ones that changed, instead of a full read/write per point.
+ * Points should be sorted oldest first.
+ */
+export async function recordSpotVisits(points: LocationPoint[]): Promise<number> {
+  const spots = await getSpots()
+  const touched = new Set<Spot>()
+  let created = 0
+
+  for (const point of points) {
+    const nearest = findNearest(spots, point)
+    if (nearest && nearest.distance <= SPOT_RADIUS_METRES) {
+      foldPointIntoSpot(nearest.spot, point)
+      touched.add(nearest.spot)
+    } else {
+      const spot: Spot = {
+        id: newId(),
+        coords: point.coords,
+        visitCount: 1,
+        firstSeen: point.timestamp,
+        lastSeen: point.timestamp,
+        sampleDates: [startOfDay(point.timestamp)],
+      }
+      spots.push(spot)
+      touched.add(spot)
+      created++
+    }
+  }
+
+  await saveSpots([...touched])
+  return created
 }
 
 /**
