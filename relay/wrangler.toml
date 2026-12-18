@@ -2,10 +2,10 @@ name = "seen-relay"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
-# Created with `npx wrangler d1 create seen-relay`; the id is filled in on first deploy.
+# Created with `npx wrangler d1 create seen-relay`.
 [[d1_databases]]
 binding = "DB"
 database_name = "seen-relay"
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_id = "3410f2bb-7390-4143-bd66-d981361bd607"
 
 # The shared secret is NOT kept here — set it with `npx wrangler secret put RELAY_TOKEN`.
