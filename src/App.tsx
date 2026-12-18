@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useLocationTracking } from './hooks/useLocationTracking'
 import { useSwarm } from './hooks/useSwarm'
+import { useRelaySync } from './hooks/useRelaySync'
 import { getSettings, saveSettings } from './services/db'
 import MapPage from './components/Map/MapPage'
 import SettingsOverlay from './components/Settings/SettingsOverlay'
@@ -33,6 +34,7 @@ export default function App() {
   } = useLocationTracking()
 
   const swarm = useSwarm()
+  const relay = useRelaySync(settings.relayUrl, settings.relayToken, reloadFromStorage)
 
   useEffect(() => { getSettings().then(setSettings) }, [])
 
@@ -57,6 +59,10 @@ export default function App() {
         <SettingsOverlay
           settings={settings} pointCount={pointCount} spotCount={spots.length}
           onSettingsChange={handleSettingsChange} onDataRestored={reloadFromStorage}
+          relay={{
+            configured: relay.configured, syncing: relay.syncing, error: relay.error,
+            lastSyncedAt: relay.lastSyncedAt, lastResult: relay.lastResult, onSyncNow: relay.syncNow,
+          }}
           swarm={{
             isConnected: swarm.isConnected, user: swarm.auth.user, checkins: swarm.checkins,
             syncing: swarm.syncing, syncProgress: swarm.syncProgress, error: swarm.error,

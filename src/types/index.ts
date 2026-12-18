@@ -69,4 +69,8 @@ export interface AppSettings {
   trackingIntervalSeconds: number
   swarmSync: boolean
   visitRadiusMetres: number
+  /** Base address of the Seen relay Worker that Overland posts to, e.g. https://seen-relay.you.workers.dev */
+  relayUrl?: string
+  /** Shared secret for the relay — the same RELAY_TOKEN that's set on the Worker. */
+  relayToken?: string
 }

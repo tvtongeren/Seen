@@ -19,8 +19,7 @@
  * lines that are new since last time.
  */
 import type { LocationPoint } from '@/types'
-import { getLocationIds, saveLocations } from './db'
-import { recordSpotVisits } from './spotService'
+import { ingestPoints } from './ingest'
 
 export class ShortcutsImportError extends Error {}
 
@@ -71,14 +70,7 @@ export async function importShortcutsLog(file: File): Promise<ShortcutsImportRes
     )
   }
 
-  const existing = await getLocationIds()
-  const seen = new Set<string>()
-  const fresh = parsed
-    .filter(p => !existing.has(p.id) && !seen.has(p.id) && seen.add(p.id))
-    .sort((a, b) => a.timestamp - b.timestamp)
+  const { pointsAdded, spotsAdded } = await ingestPoints(parsed)
 
-  if (fresh.length) await saveLocations(fresh)
-  const spotsAdded = fresh.length ? await recordSpotVisits(fresh) : 0
-
-  return { linesRead: lines.length, pointsAdded: fresh.length, spotsAdded, skippedLines }
+  return { linesRead: lines.length, pointsAdded, spotsAdded, skippedLines }
 }

@@ -1,0 +1,17 @@
+{
+  "name": "seen-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Receives Overland location batches and holds them until Seen syncs them in.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.5.2",
+    "wrangler": "^4.0.0"
+  }
+}

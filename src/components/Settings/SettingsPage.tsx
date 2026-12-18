@@ -1,9 +1,11 @@
 import { useState, useRef } from 'react'
-import { Shield, Trash2, Bell, MapPin, Download, Upload, Loader2, FileText } from 'lucide-react'
+import { Shield, Trash2, Bell, MapPin, Download, Upload, Loader2, FileText, RefreshCw, Copy, Check } from 'lucide-react'
 import type { AppSettings, SwarmCheckin } from '@/types'
 import { saveSettings, clearLocations } from '@/services/db'
 import { downloadBackup, restoreBackup } from '@/services/backup'
 import { importShortcutsLog } from '@/services/shortcutsImport'
+import type { IngestResult } from '@/services/ingest'
+import { formatDistanceToNow } from 'date-fns'
 import SwarmSection from './SwarmSection'
 
 interface SwarmProps {
@@ -23,7 +25,17 @@ interface SwarmProps {
   onImportFile: (file: File) => void
 }
 
+interface RelayProps {
+  configured: boolean
+  syncing: boolean
+  error: string | null
+  lastSyncedAt: number | null
+  lastResult: IngestResult | null
+  onSyncNow: () => void
+}
+
 interface Props {
+  relay: RelayProps
   settings: AppSettings
   pointCount: number
   spotCount: number
@@ -55,8 +67,27 @@ function Row({ icon: Icon, label, description, children }: { icon: React.Element
 }
 
 export default function SettingsPage({
-  settings, pointCount, spotCount, onSettingsChange, onDataRestored, swarm,
+  settings, pointCount, spotCount, onSettingsChange, onDataRestored, swarm, relay,
 }: Props) {
+  const [relayUrlDraft, setRelayUrlDraft] = useState(settings.relayUrl ?? '')
+  const [relayTokenDraft, setRelayTokenDraft] = useState(settings.relayToken ?? '')
+  const [copied, setCopied] = useState(false)
+  const relayDirty = relayUrlDraft.trim() !== (settings.relayUrl ?? '') || relayTokenDraft.trim() !== (settings.relayToken ?? '')
+  const overlandAddress = settings.relayUrl && settings.relayToken
+    ? `${settings.relayUrl.replace(/\/+$/, '')}/ingest?token=${encodeURIComponent(settings.relayToken)}`
+    : null
+
+  async function copyOverlandAddress() {
+    if (!overlandAddress) return
+    try {
+      await navigator.clipboard.writeText(overlandAddress)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      window.prompt('Copy this address into Overland:', overlandAddress)
+    }
+  }
+
   const [clearing, setClearing] = useState(false)
   const [cleared, setCleared] = useState(false)
   const [backingUp, setBackingUp] = useState(false)
@@ -150,7 +181,70 @@ export default function SettingsPage({
       </div>
 
       <div className="px-5 mt-5">
-        <div className="text-xs text-slate-500 uppercase tracking-wider mb-2 px-1">Background logging</div>
+        <div className="text-xs text-slate-500 uppercase tracking-wider mb-2 px-1">Automatic sync (Overland)</div>
+        <div className="bg-slate-800 rounded-2xl overflow-hidden">
+          <div className="px-4 pt-4">
+            <p className="text-xs text-slate-400 leading-relaxed">
+              The Overland app tracks you in the background and posts to your relay. Seen collects the
+              points whenever it's open — no imports needed. The relay deletes points once Seen has them.
+            </p>
+          </div>
+          <div className="px-4 py-4 space-y-2">
+            <input
+              type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              value={relayUrlDraft} onChange={e => setRelayUrlDraft(e.target.value)}
+              placeholder="Relay address, e.g. https://seen-relay.you.workers.dev"
+              className="w-full bg-slate-700 text-white text-sm rounded-xl px-3 py-2.5 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+            <input
+              type="password" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              value={relayTokenDraft} onChange={e => setRelayTokenDraft(e.target.value)}
+              placeholder="Relay token"
+              className="w-full bg-slate-700 text-white text-sm rounded-xl px-3 py-2.5 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+            {relayDirty && (
+              <button
+                onClick={() => update({ relayUrl: relayUrlDraft.trim(), relayToken: relayTokenDraft.trim() })}
+                className="w-full bg-brand-500 text-white py-3 rounded-xl text-sm font-semibold hover:bg-brand-600 transition-colors"
+              >
+                Save relay settings
+              </button>
+            )}
+            {relay.configured && !relayDirty && (
+              <>
+                <button
+                  onClick={relay.onSyncNow} disabled={relay.syncing}
+                  className="w-full flex items-center justify-center gap-2 bg-slate-700 border border-slate-600 text-white py-3 rounded-xl text-sm font-medium hover:bg-slate-600 disabled:opacity-60 transition-colors"
+                >
+                  <RefreshCw size={16} className={relay.syncing ? 'animate-spin' : ''} />
+                  {relay.syncing ? 'Syncing…' : 'Sync now'}
+                </button>
+                <button
+                  onClick={copyOverlandAddress}
+                  className="w-full flex items-center justify-center gap-2 bg-slate-700 border border-slate-600 text-white py-3 rounded-xl text-sm font-medium hover:bg-slate-600 transition-colors"
+                >
+                  {copied ? <Check size={16} /> : <Copy size={16} />}
+                  {copied ? 'Copied' : 'Copy address for Overland'}
+                </button>
+                <div className="text-[11px] text-slate-500 leading-relaxed pt-1">
+                  {relay.lastSyncedAt
+                    ? <>Last synced {formatDistanceToNow(relay.lastSyncedAt, { addSuffix: true })}
+                        {relay.lastResult && <> · {relay.lastResult.pointsAdded.toLocaleString()} new points, {relay.lastResult.spotsAdded.toLocaleString()} new places</>}</>
+                    : 'Not synced yet.'}
+                </div>
+              </>
+            )}
+            {relay.error && (
+              <div className="bg-red-950/60 border border-red-800 text-red-300 text-xs rounded-xl px-3 py-2.5 leading-relaxed">
+                {relay.error}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="px-5 mt-5">
+        <div className="text-xs text-slate-500 uppercase tracking-wider mb-2 px-1">Background logging (Shortcuts)</div>
         <div className="bg-slate-800 rounded-2xl overflow-hidden">
           <div className="px-4 pt-4">
             <p className="text-xs text-slate-400 leading-relaxed">
@@ -256,7 +350,7 @@ export default function SettingsPage({
       <div className="px-5 mt-5">
         <div className="text-xs text-slate-500 uppercase tracking-wider mb-2 px-1">Privacy & Data</div>
         <div className="bg-slate-800 rounded-2xl divide-y divide-slate-700/60 overflow-hidden">
-          <Row icon={Shield} label="Data stays on device" description="All location history is stored locally in your browser's IndexedDB.">
+          <Row icon={Shield} label="Data stays on device" description="All location history is stored locally in your browser's IndexedDB. With Overland sync on, new points wait briefly on your own relay until Seen collects them, then are deleted there.">
             <span className="text-xs text-emerald-400 font-medium">On-device</span>
           </Row>
           <Row icon={Trash2} label="Clear location history" description={`Delete all ${pointCount.toLocaleString()} recorded points from this device.`}>
